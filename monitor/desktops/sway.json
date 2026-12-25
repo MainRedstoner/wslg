@@ -1,0 +1,31 @@
+{
+  "name": "sway",
+  "container": "vrl-desk-sway",
+  "kind": "script",
+  "viewer_log_dir": "artifacts/desktops/sway",
+  "weasel_log": "/tmp/weasel.log",
+  "env": {
+    "MESA_D3D12_DEFAULT_ADAPTER_NAME": "NVIDIA",
+    "WLR_DRM_DEVICES": "/dev/dri/by-path/platform-dxgdrm-card",
+    "WLR_RENDERER": "gles2",
+    "WLR_NO_HARDWARE_CURSORS": "1",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "LD_LIBRARY_PATH": "/usr/local/lib/x86_64-linux-gnu:/usr/lib/wsl/lib",
+    "GALLIUM_DRIVER": "d3d12",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  },
+  "start": [
+    "#!/bin/bash",
+    "# Start the Sway test session inside vrl-desk-sway (container is already running).",
+    "set -e",
+    "mkdir -p /run/user/0",
+    "chmod 700 /run/user/0",
+    "rm -f /run/user/0/wayland-* /run/user/0/sway-ipc.*",
+    "chmod 666 /dev/uinput /dev/dri/card1 /dev/dri/renderD129 /dev/dxg 2>/dev/null || true",
+    "nohup /src-weaselwayd/weaselwayd --port 33890 --shm /shm --no-clipboard \\",
+    "    > /tmp/weasel.log 2>&1 < /dev/null &",
+    "sleep 2",
+    "chmod 666 /dev/input/event* 2>/dev/null || true",
+    "nohup sway -d -c /root/.config/sway/config > /tmp/sway.log 2>&1 < /dev/null &"
+  ]
+}

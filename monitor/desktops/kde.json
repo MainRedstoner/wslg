@@ -1,0 +1,39 @@
+{
+  "name": "kde",
+  "container": "vrl-desk-kde",
+  "kind": "script",
+  "viewer_log_dir": "artifacts/desktops/kde",
+  "weasel_log": "/tmp/weasel.log",
+  "env": {
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "LD_LIBRARY_PATH": "/usr/local/lib/x86_64-linux-gnu:/usr/lib/wsl/lib",
+    "GALLIUM_DRIVER": "d3d12",
+    "MESA_D3D12_DEFAULT_ADAPTER_NAME": "NVIDIA",
+    "LANG": "C.UTF-8",
+    "XDG_SESSION_TYPE": "wayland",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  },
+  "start": [
+    "#!/bin/bash",
+    "# Start the KDE Plasma test session inside vrl-desk-kde (container is already running).",
+    "set -e",
+    "mkdir -p /run/user/0",
+    "chmod 700 /run/user/0",
+    "rm -f /run/user/0/wayland-0 /run/user/0/wayland-0.lock",
+    "rm -f /tmp/dbus-*",
+    "chmod 666 /dev/uinput /dev/dri/card1 /dev/dri/renderD129 /dev/dxg 2>/dev/null || true",
+    "nohup /src-weaselwayd/weaselwayd --port 33890 --shm /shm --no-clipboard \\",
+    "    > /tmp/weasel.log 2>&1 < /dev/null &",
+    "sleep 2",
+    "chmod 666 /dev/input/event* 2>/dev/null || true",
+    "nohup dbus-run-session -- startplasma-wayland > /tmp/kde.log 2>&1 < /dev/null &",
+    "for i in $(seq 1 80); do",
+    "    if pgrep -x kwin_wayland >/dev/null 2>&1 && [ -S /run/user/0/wayland-0 ]; then",
+    "        break",
+    "    fi",
+    "    sleep 0.25",
+    "done",
+    "pgrep -x kwin_wayland >/dev/null 2>&1 || exit 1",
+    "nohup /usr/local/bin/vrl-kde-plasmashell.sh > /tmp/plasmashell.log 2>&1 < /dev/null &"
+  ]
+}

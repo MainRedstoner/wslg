@@ -248,6 +248,34 @@ Checks:
 So two simultaneous dxgdrm outputs with different resolutions and different
 refresh rates reached the patched GNOME/mutter session and the VAIL viewer.
 
+### Manifest-driven Docker desktop lab
+
+The earlier container lab is now driven by one parameterized launcher,
+[desktop-lab.ps1](desktop-lab.ps1), instead of per-desktop code in the switch
+script. Each desktop has one manifest in `desktops/`:
+
+- `container`, `kind` (`script` or `systemd-user`), `viewer_log_dir`, and the
+  container environment;
+- for the script desktops, the complete start script lines (moved from the old
+  `vrl-start-*` files) plus their extra `docker exec -e` environment;
+- for GNOME, the session user, session/weaselwayd environment and the
+  weaselwayd command.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File wslg\monitor\desktop-lab.ps1 -List
+powershell -NoProfile -ExecutionPolicy Bypass -File wslg\monitor\desktop-lab.ps1 sway -NoViewer
+powershell -NoProfile -ExecutionPolicy Bypass -File wslg\monitor\desktop-lab.ps1 gnome
+```
+
+The launcher reads the manifests, stops all lab containers and any previous
+viewer, starts the chosen container, launches its session, waits for
+weaselwayd's `a compositor took over the display` log line, and launches the
+viewer over vsock + VAIL. Tested after stopping the WSL user-distro flow:
+`sway -NoViewer` started Sway through the manifest, then `gnome` started the
+Docker GNOME session and the viewer (title
+`FreeRDP: vsock://<VM-ID>:33890`) connected. `artifacts/desktops/switch.ps1`
+is now a compatibility wrapper for the same launcher.
+
 ## Design notes and safety rails
 
 - **Do not use `/dev/tty1` as the display.** WSL has VT nodes but no visible

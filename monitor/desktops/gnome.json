@@ -1,0 +1,37 @@
+{
+  "name": "gnome",
+  "container": "vrl-desk-gnome",
+  "kind": "systemd-user",
+  "session": "gnome",
+  "session_user": "vrl",
+  "viewer_log_dir": "artifacts/desktops/gnome",
+  "weasel_log": "/tmp/weasel.log",
+  "env": {
+    "GALLIUM_DRIVER": "d3d12",
+    "MESA_D3D12_DEFAULT_ADAPTER_NAME": "NVIDIA",
+    "LANG": "C.UTF-8",
+    "XDG_SESSION_TYPE": "wayland",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "LD_LIBRARY_PATH": "/usr/local/lib/x86_64-linux-gnu:/usr/lib/wsl/lib",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  },
+  "session_env": {
+    "HOME": "/home/vrl",
+    "USER": "vrl",
+    "LOGNAME": "vrl",
+    "XDG_RUNTIME_DIR": "/run/user/1001",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  },
+  "weasel_env": {
+    "HOME": "/home/vrl",
+    "USER": "vrl",
+    "LOGNAME": "vrl",
+    "XDG_RUNTIME_DIR": "/run/user/1001",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1001/bus",
+    "LD_LIBRARY_PATH": "/usr/local/lib/x86_64-linux-gnu:/usr/lib/wsl/lib",
+    "GALLIUM_DRIVER": "d3d12",
+    "MESA_D3D12_DEFAULT_ADAPTER_NAME": "NVIDIA",
+    "XDG_CURRENT_DESKTOP": "GNOME"
+  },
+  "weasel_shell": "exec /src-weaselwayd/weaselwayd --port 33890 --shm /shm --no-clipboard > /tmp/weasel.log 2>&1"
+}
