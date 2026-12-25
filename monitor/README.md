@@ -82,10 +82,9 @@ exercised in a Docker-isolated smoke test on 2026-12-26:
   The latter three are thin wrappers around weaselway's prepared-user-distro
   helpers (`ww-start-session`, `ww-start-viewer`); they refuse to run unless
   WSLg published monitor mode and the dxgdrm/shared-memory checks pass.
-  We have not run those wrappers end to end: that needs a prepared desktop in
-  a user distro (systemd/logind, weaselwayd unit, patched Mesa/compositor),
-  which this host deliberately does not have. The container-lab desktop tests
-  do not replace that end-to-end test.
+  These wrappers were exercised end to end in a **disposable GNOME user
+  distro** on 2026-12-26 (see below). The main Ubuntu-26.04 distro still has
+  no desktop installed.
 - The Docker desktop lab has now built and tested the matching weaselway
   compositor patches for aquamarine/Hyprland, mutter and KWin (see
   [test/RESULTS.md](test/RESULTS.md)); GNOME, KDE, Sway and Hyprland all ran
@@ -194,12 +193,34 @@ by `start` and `view` is upstream weaselway's user-distro setup:
 [distro/README.md](https://github.com/weaselway/weaselway/blob/main/distro/README.md),
 whose `install.py --desktop gnome` builds/installs the patched Mesa and mutter,
 weaselwayd as a user service, the ww-start-session/ww-start-viewer scripts,
-and the logind/PAM session configuration.  That setup was **not** run on this
-host (it would install a desktop in the WSL distro).  A safe next integration
-step is to run it in a disposable distro, configure WSLG_DISPLAY_MODE=monitor
-in that distro's `.wslgconfig`, and only then exercise `wslg-monitor start`.
-The verified Docker harness above is the current way to test without doing
-that installation.
+and the logind/PAM session configuration. `install.py` itself was not run;
+instead a disposable GNOME distro was imported from the already-tested,
+patched container image and the same files were installed from the weaselway
+git clone (see below).
+
+### End-to-end user-distro flow (2026-12-26)
+
+- `docker export vrl-desk-gnome` was imported with `wsl --import` as
+  `VRL-WSLg-GNOME` (systemd enabled, default user `vrl`).
+- Installed the upstream `ww-start-session`/`ww-start-viewer` helpers,
+  `/etc/environment.d/10-weaselway.conf`, `WEASELWAY_DEFAULT_SESSION=gnome`,
+  the viewer at `/opt/weaselway/viewer`, `/etc/systemd/user/weaselwayd.service`
+  (globally enabled, `ConditionUser=vrl`), the dxgdrm/uinput udev rules, the
+  `vrl` groups, and mounted the wslg virtiofs share with a
+  `/mnt/wslg-shared-memory` symlink.
+- After a distro restart (so the systemd user manager read the environment.d
+  files), `wslg-monitor status` passed.
+- `wslg-monitor start --session gnome` started `gnome-shell --mode=user` in
+  the logind/PAM session and the `weaselwayd` user service. `wslg-monitor
+  view` connected the viewer; the weaselwayd journal logged `rdp: client
+  connected`, `VAIL: the client takes the compositor's buffers` and
+  `frames go to the client's textures (1280x768)`.
+- `wslg-monitor stop` ended the session (`gnome-shell` gone, session unit
+  inactive); a second `start` / `view` cycle reconnected successfully.
+
+The setup script is `artifacts/user-distro/setup-weaselway-user-distro.sh` in
+the VRL workspace. This is a hand-configured disposable test distro, not the
+upstream installer's full installed-user-distro path yet.
 
 ## Design notes and safety rails
 
