@@ -181,13 +181,41 @@ the Hyprland session fell from an initial 160 frames/5 s to 10 and then
 frames ready 666 us before the client's vblank (62 frames), shifting ours by -1000 us, period 0 ns
 ```
 
-Waiting longer did not recover. Setting `WEASELWAY_DISABLE_PACING=1` makes
-`apply_present_timing()` return immediately (a local test workaround, branched
-in the vendored source). With it, Sway, KDE Plasma and GNOME each showed
-`600 frame(s) for 600 commit(s) in 5 s` under an animated client on a 120 Hz
-window, and Hyprland about 80 fps on a 75 Hz window. The exact part of the
-feedback loop that causes the stall (the signed shift, the period update, or
-their interaction) has not been isolated. The workaround is not an upstream fix.
+Waiting longer did not recover. As an isolation step,
+`WEASELWAY_DISABLE_PACING=1` temporarily made `apply_present_timing()` return
+early; with it, the desktops ran at 600 frames/5 s on 120 Hz windows. That
+confirmed the slowdown was in the pacing path, but not where.
+
+The actual cause was that these containers were missing weaselway's
+**compositor** patches. In the failing session the viewer had just moved to a
+75 Hz monitor: `modetest -M dxgdrm -c` listed `1280x768 75.03`, and weaselwayd
+had set its output refresh to 75.025 Hz for pacing, but `modetest -M dxgdrm -p`
+showed the active CRTC still on the old `1280x768 120.00` mode. Aquamarine
+0.10 ignores a mode-list change on a connector that stays connected
+(`drm: pick up mode changes of connected connectors`), so the compositor kept
+drawing at 120 Hz while weaselwayd paced for 75 Hz. The mismatched feedback
+drove the frame rate down to single digits.
+
+After applying the matching series and rebuilding the Ubuntu source packages:
+
+- aquamarine 0.10: `drm-pick-up-mode-changes`, `drm-pick-up-EDID-changes`
+- Hyprland 0.53: large-mode buffer, empty-damage cursor-commit fixes
+- mutter 50.1: stage relayout and KMS fd-0 fixes (the third patch starts at 50.4)
+- KWin 6.6: three damage-reporting fixes
+
+the active CRTC did switch to `1280x768 75.03` when the viewer moved to the
+75 Hz monitor, and **unmodified default pacing** stayed there: 374 and 375
+frames/5 s, with 38-frame present-timing samples and the slack driven to the
+3 ms target. GNOME and KDE likewise held 600 frames/5 s at 120 Hz (and
+374-375 at 75 Hz); patched Hyprland stayed smooth through a 120→75 Hz move.
+Sway still does not apply a live refresh change (its CRTC stayed at 120 Hz
+when moved to the 75 Hz monitor), but its 120 Hz session held 600 frames/5 s.
+
+`WEASELWAY_DISABLE_PACING` and the instrumentation for its shift/period
+isolation were therefore removed. All four containers went back to the clean
+weaselwayd v1.14.1 source/binary; the launchers no longer set the variable.
+The full weaselway git repository (branch main at `da2b138`, including history)
+is at `artifacts/upstream/weaselway-git` in the VRL workspace.
 
 The viewer helper's default log level was also changed from `debug` to `warn`
 (`-LogLevel debug` still enables it); per-frame FreeRDP logging dominates the
