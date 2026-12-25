@@ -46,6 +46,19 @@ exercised in a Docker-isolated smoke test on 2026-12-26:
 - **Viewer** `sdl-freerdp.exe` v1.9.0 (weaselway/freerdp, Apache-2.0). It
   connected to the presenter, negotiated gfxredir, and displayed the full
   Weston desktop plus a `weston-flower` client in one window.
+- **vsock RDP transport** was exercised in the GPU container: weaselwayd
+  listened on AF_VSOCK 33890 without a TCP listener and the viewer's
+  `vsock://<VM-ID>:33890` endpoint negotiated gfxredir and created the frame
+  pool. The smoke script's TCP listener remains a test-only shortcut.
+- **VAIL shared GPU textures** were exercised on the GPU + vsock path by
+  launching the viewer with `start-viewer.ps1 -EnableVail` (no `-sdl-vail`).
+  weaselwayd reported `VAIL: the client takes the compositor's buffers`,
+  `frames go to the client's textures`, frame stats `VAIL`, and the viewer
+  reported `GPU sharing: zero copy over VAIL`. Screenshot:
+  [vrl-display-vail-vsock.png](test/screenshots/vrl-display-vail-vsock.png).
+  This uses dxgdrm's version-specific kernel hook, so it remains tied to the
+  tested kernel/module pair. The CPU smoke script still passes `-sdl-vail`
+  to exercise the shared-memory fallback separately.
 - **`test/docker-smoke.sh`**, a reproducible CPU-only smoke test. Weston's
   DRM backend runs on dxgdrm with its pixman renderer inside the container;
   weaselwayd uses Ubuntu Mesa's `kms_swrast`/llvmpipe fallback to read the
@@ -74,14 +87,15 @@ exercised in a Docker-isolated smoke test on 2026-12-26:
   which this host deliberately does not have. The plan's GNOME acceptance
   test has not run.
 - The verified GPU path is Weston in a container. GNOME/mutter and KDE/KWin
-  with their weaselway patches have not been installed or tested. The VAIL
-  shared-GPU-texture path is deliberately not used and not verified.
-- Input is only partly verified: weaselwayd created the uinput pointer,
-  keyboard, touchpad and relative pointer devices, and weston-terminal received
-  injected key events through libinput/Weston. The automated viewer → RDP →
-  weaselwayd → uinput direction, pointer/scroll, clipboard, audio, vsock,
-  hotplug/resize through the viewer, suspend/reconnect, and the full WSLg
-  system-distro image build are not yet verified.
+  with their weaselway patches have not been installed or tested.
+- Input is partly verified: weaselwayd created the uinput pointer, keyboard,
+  touchpad and relative pointer devices; weston-terminal received injected
+  key events through libinput/Weston; and in an interactive viewer test,
+  typing `ls` + Enter reached weston-terminal through RDP → weaselwayd →
+  uinput. That keyboard step was manual, not automated. Pointer/scroll,
+  clipboard, audio, hotplug/resize through the viewer,
+  suspend/reconnect, and the full WSLg system-distro image build are not yet
+  verified.
 - We have not installed the modified WSLGd into the running WSLg system
   distro. The host's stock WSLg is still what serves existing GUI apps.
 

@@ -91,7 +91,7 @@ Still not proven: GNOME/KDE and their patches, VAIL shared textures, systemd/
 logind session integration, input/audio/clipboard, vsock, or the modified WSLg
 system image.
 
-## uinput input path (same day, partial)
+## uinput input path (same day)
 
 The GPU container was re-run without `--no-input`, with `/dev/uinput`,
 `/dev/input` and `/run/udev` (read-only) visible. weaselwayd logged:
@@ -111,9 +111,57 @@ libinput: configuring device "Weaselway relative pointer".
 
 Writing `h` and `i` key events to the generated keyboard evdev node made the
 characters appear in a `weston-terminal` window, proving the
-uinput → libinput → Weston key path. Screenshot:
+uinput → libinput → Weston key path. During an interactive test in the viewer
+window, typing `ls` + Enter also ran in `weston-terminal` and listed the
+container filesystem, exercising viewer → RDP input → weaselwayd → uinput →
+libinput → Weston. That interaction was manual, not an automated assertion.
+The latest screenshot (after `ls`) is
 [`vrl-display-input-terminal.png`](screenshots/vrl-display-input-terminal.png).
-The automated viewer → RDP → weaselwayd → uinput part was not completed:
-the CUA keyboard action was refused with `USER_ACTIVE` because the Windows
-desktop was in use. That direction needs a quiet retry or manual verification;
-do not count it as fully verified yet.
+The CUA keyboard action itself was refused with `USER_ACTIVE` because the
+Windows desktop was in use, so pointer/scroll input, automated input
+regression, clipboard and audio remain unverified.
+
+## vsock transport (same day)
+
+The GPU container was restarted without a TCP listener: weaselwayd ran with
+`--port 33890` (no `--tcp`) and logged:
+
+```text
+rdp: listening on vsock port 33890 (FreeRDP 3.33.1), frames go to /shm
+```
+
+The viewer was launched with `start-viewer.ps1 ... -Transport vsock`, which
+passes `/v:vsock://<VM-ID>:33890` and the same
+`/wslgsharedmemorypath:WSL\<VM-ID>\wslg`. Its window title became
+`FreeRDP: vsock://3F6031B1-18BA-4E47-BDFA-9E5BE0636C95:33890`; weaselwayd
+logged `rdp: client connected`, `rdp: gfxredir activated (caps v0x2000)` and
+created the gfxredir pool. So the production-style AF_VSOCK path works in the
+container, including WSLg shared-memory frame delivery. The default CPU smoke
+script still uses the TCP debug listener (port-forwarded through the helper)
+for simplicity.
+
+## VAIL shared GPU textures (same day)
+
+With the GPU container and vsock path above, the viewer was relaunched through
+`start-viewer.ps1 -Transport vsock -EnableVail` (that is, without the
+`-sdl-vail` switch that disables texture sharing). Both sides agreed to the
+zero-copy path:
+
+```text
+# weaselwayd
+rdp: VAIL: the client takes the compositor's buffers
+weaselwayd: output 0: frames go to the client's textures (1280x768)
+weaselwayd: output 0: 1 frame(s) for 0 commit(s) in 5 s, 12.01 ms and 100% of the screen each on average, VAIL
+
+# viewer
+[wwdisplay.client] monitor 0: VAIL target 1, 1280x768 on 00000000:0000dec8
+[sdl_freerdp] notifyUploadPath: frames: GPU sharing: zero copy over VAIL
+```
+
+Screenshot:
+[`vrl-display-vail-vsock.png`](screenshots/vrl-display-vail-vsock.png).
+This exercises dxgdrm's host-resource token handling, the D3D12 shared
+textures, and the GPU-to-GPU present path in this container. It is still
+limited to this machine/kernel and uses dxgdrm's version-specific kernel
+hooks. The CPU smoke script deliberately keeps `-sdl-vail` so its fallback
+path can be tested separately.

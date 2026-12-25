@@ -3,7 +3,9 @@ param(
     [Parameter(Mandatory = $true)][string]$VmId,
     [Parameter(Mandatory = $true)][string]$LogDir,
     [int]$Port = 33890,
-    [int]$Width = 1280
+    [int]$Width = 1280,
+    [ValidateSet('tcp', 'vsock')][string]$Transport = 'tcp',
+    [switch]$EnableVail
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,16 +13,24 @@ $ViewerPath = (Resolve-Path -LiteralPath $ViewerPath).Path
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogDir = (Resolve-Path -LiteralPath $LogDir).Path
 
-# The CPU smoke path drives weaselwayd's gfxredir shared-memory transport,
-# not the optional VAIL shared-texture path.  The RDP listener is the test's
-# loopback debug listener, so no port is exposed outside the WSL VM.
+# By default this drives weaselwayd's gfxredir shared-memory transport, not
+# the optional VAIL shared-texture path.  tcp is the test container's
+# loopback listener; vsock is the transport the production session uses.
+if ($Transport -eq 'vsock') {
+    $endpoint = "/v:vsock://${VmId}:$Port"
+} else {
+    $endpoint = "/v:127.0.0.1:$Port"
+}
 $viewerArgs = @(
     '/u:dummy', '/d:dummy', '/p:dummy',
-    "/v:127.0.0.1:$Port",
+    $endpoint,
     "/wslgsharedmemorypath:WSL\$VmId\wslg",
     '/sec:rdp', '/dynamic-resolution', "/w:$Width",
-    '/log-level:debug', '-sdl-vail'
+    '/log-level:debug'
 )
+if (-not $EnableVail) {
+    $viewerArgs += '-sdl-vail'
+}
 $p = Start-Process -FilePath $ViewerPath -ArgumentList $viewerArgs `
     -WorkingDirectory (Split-Path -Parent $ViewerPath) -PassThru `
     -RedirectStandardOutput (Join-Path $LogDir 'viewer.out.log') `
