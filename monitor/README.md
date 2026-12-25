@@ -276,6 +276,37 @@ Docker GNOME session and the viewer (title
 `FreeRDP: vsock://<VM-ID>:33890`) connected. `artifacts/desktops/switch.ps1`
 is now a compatibility wrapper for the same launcher.
 
+### Desktop acceptance in the WSL user distro (2026-12-26)
+
+The following checks were run inside `VRL-WSLg-GNOME` with the real
+`wslg-monitor start/view` session:
+
+- **Chinese text:** installed `fonts-noto-cjk`; `fc-list :lang=zh` lists 30
+  faces. A headless `pango-view --language=zh-cn` sample rendered the Chinese
+  sentence to `artifacts/user-distro/font-zh.png` (981x83) instead of tofu.
+- **Audio:** installed weaselway's
+  `/etc/pipewire/pipewire.conf.d/10-weaselway-rdp-audio.conf` and restarted
+  PipeWire/WirePlumber. weaselwayd logged `audio: playback connected to
+  127.0.0.1:4711` and `audio: capture connected to 127.0.0.1:4712`. Played a
+  3-second 440 Hz stereo tone into `weaselway_rdp_sink` with `pw-play`, while
+  a second simple-protocol client recorded port 4711. The captured 44.1 kHz
+  S16LE stereo stream had a 3.000-second active span, peak 9830 and about
+  440.7 Hz — the guest PipeWire → weaselwayd audio path carries the tone.
+  Actual audible output from the Windows viewer was not measured.
+- **Clipboard:** after enabling the clipboard debug category on weaselwayd,
+  a 43-byte `wl-copy` text from the GNOME session appeared in the Windows
+  clipboard, with the journal showing `... go to the client`. Windows →
+  guest did not announce while the viewer window was not foreground (the
+  foreground window was the DSH chat). SDL3's Windows clipboard events are
+  known to require a focused window
+  ([SDL#12430](https://github.com/libsdl-org/SDL/issues/12430)); this direction
+  still needs a focused-window retest. The debug drop-in and test clipboard
+  contents were removed/restored afterwards.
+- **Resize and reconnect:** the two-monitor test already proved live window
+  size changes reach GNOME; `wslg-monitor view` reconnect after stop/start
+  and after weaselwayd restarts was exercised several times. Wheel/touch
+  interaction is not yet covered.
+
 ## Design notes and safety rails
 
 - **Do not use `/dev/tty1` as the display.** WSL has VT nodes but no visible
