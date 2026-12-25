@@ -367,11 +367,34 @@ restart, `/mnt/wslg/display-mode` reads `monitor`. After reloading dxgdrm,
 installing `/etc/udev/rules.d/99-dxgdrm.rules` from the module archive and
 mounting `-t virtiofs -o dax wslg /run/wsl/virtiofs-mounts/vrl-wslg`, the
 in-user-distro command `wslg-monitor status` reported all prerequisites ok.
-`wslg-monitor start` then reached the expected boundary: it says
-`ww-start-session`/`ww-start-viewer` are not on PATH because this host's user
-distro has no weaselway desktop setup. Running the real start/view/stop flow
-in a disposable prepared user distro is the next integration step.
+The main Ubuntu-26.04 distro has no weaselway helpers, so the start flow there
+stops with `ww-start-session` not on PATH; the real flow was then run in the
+disposable prepared user distro described above.
 
 To return to stock RAIL WSLg, restore the saved `wslconfig.before` (and remove
 `WSLG_DISPLAY_MODE` from `.wslgconfig`), then `wsl --shutdown`. The copies
 of both pre-change config files are in `artifacts/wslg-system/`.
+
+## Final host state and recovery (2026-12-26)
+
+- WSLg is booted from `system-monitor.vhd` in **monitor mode**. The active
+  configuration is saved as `artifacts/wslg-system/wslconfig.monitor` and
+  `wslgconfig.monitor`; the untouched pre-change copies are `*.before`.
+- The active user distro is **`VRL-WSLg-GNOME`**, imported from the patched
+  GNOME container. It runs `gnome-shell` in the logind/PAM session and the
+  `weaselwayd` user service; the Windows viewer is connected over vsock + VAIL.
+- The main Ubuntu-26.04 distro still has no desktop. The Docker desktop-lab
+  containers are stopped and preserved for the manifest launcher.
+- After a WSL shutdown: reload dxgdrm (`modprobe -d /opt/vrl-dxgdrm dxgdrm`),
+  install `/etc/udev/rules.d/99-dxgdrm.rules` if lost, mount
+  `-t virtiofs -o dax wslg /run/wsl/virtiofs-mounts/vrl-wslg`, and rerun
+  `artifacts/user-distro/setup-weaselway-user-distro.sh` in the disposable
+  distro before `wslg-monitor start`.
+- To return to stock RAIL WSLg: restore `wslconfig.before`, clear
+  `WSLG_DISPLAY_MODE` from `.wslgconfig`, then `wsl --shutdown`.
+- To remove the disposable user distro after finishing:
+  `wsl --terminate VRL-WSLg-GNOME` then `wsl --unregister VRL-WSLg-GNOME`.
+  Its import directory is under `artifacts/user-distro/`. The 3.6 GB export
+  tar was removed after the successful import; rebuild it from the preserved
+  Docker rootfs with `docker export -o vrl-gnome-rootfs.tar vrl-desk-gnome`
+  if a re-import is ever needed.
