@@ -222,6 +222,32 @@ The setup script is `artifacts/user-distro/setup-weaselway-user-distro.sh` in
 the VRL workspace. This is a hand-configured disposable test distro, not the
 upstream installer's full installed-user-distro path yet.
 
+### Different resolutions and refresh rates (2026-12-26)
+
+In the same disposable GNOME distro, `wslg-monitor view -- /sdl-windows:2`
+opened two viewer windows. One window was put on the 1920x1080 @ 120 Hz
+Windows monitor and resized to 1280x720; the other is on the 1280x1024 @ 75 Hz
+monitor and was resized to 1024x768. The client areas are 16x39 pixels smaller
+than the outer window, so weaselwayd received:
+
+```text
+client wants monitor 0 at 1008x729+0+0
+client wants monitor 1 at 1264x681+1008+0
+the client's monitor 0 runs at 75.025 Hz
+the client's monitor 1 runs at 120.001 Hz
+```
+
+Checks:
+
+- `modetest -M dxgdrm -p`: CRTC 42 `1008x729 75.02`, CRTC 50 `1264x681 120.00`.
+- GNOME Mutter `DisplayConfig.GetCurrentState`: `Virtual-1 1008x729@75.025`,
+  `Virtual-2 1264x681@120.001`.
+- The same weaselwayd journal shows both outputs in the compositor layout at
+  `0,0` and `1008,0`, with their separate sizes.
+
+So two simultaneous dxgdrm outputs with different resolutions and different
+refresh rates reached the patched GNOME/mutter session and the VAIL viewer.
+
 ## Design notes and safety rails
 
 - **Do not use `/dev/tty1` as the display.** WSL has VT nodes but no visible
