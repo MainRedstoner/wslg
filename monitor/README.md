@@ -293,19 +293,26 @@ The following checks were run inside `VRL-WSLg-GNOME` with the real
   S16LE stereo stream had a 3.000-second active span, peak 9830 and about
   440.7 Hz — the guest PipeWire → weaselwayd audio path carries the tone.
   Actual audible output from the Windows viewer was not measured.
-- **Clipboard:** after enabling the clipboard debug category on weaselwayd,
-  a 43-byte `wl-copy` text from the GNOME session appeared in the Windows
-  clipboard, with the journal showing `... go to the client`. Windows →
-  guest did not announce while the viewer window was not foreground (the
-  foreground window was the DSH chat). SDL3's Windows clipboard events are
-  known to require a focused window
-  ([SDL#12430](https://github.com/libsdl-org/SDL/issues/12430)); this direction
-  still needs a focused-window retest. The debug drop-in and test clipboard
-  contents were removed/restored afterwards.
+- **Clipboard (both directions):** after enabling the clipboard debug category
+  on weaselwayd, a 43-byte `wl-copy` text from the GNOME session appeared in
+  the Windows clipboard (`... go to the client`). With the viewer window not
+  foreground, Windows → guest did not announce (the foreground window was the
+  DSH chat); SDL3's Windows clipboard events are known to require a focused
+  window ([SDL#12430](https://github.com/libsdl-org/SDL/issues/12430)). After
+  permission was granted, the viewer window was focused with
+  `SetForegroundWindow`, the Windows clipboard was set, and `wl-paste` returned
+  that text unchanged. The DSH window was then restored as foreground and the
+  original clipboard text was put back. Both directions are therefore verified
+  **while the viewer window is focused**; unfocused Windows → guest is a known
+  SDL limitation. The debug drop-in was removed afterwards.
 - **Resize and reconnect:** the two-monitor test already proved live window
   size changes reach GNOME; `wslg-monitor view` reconnect after stop/start
-  and after weaselwayd restarts was exercised several times. Wheel/touch
-  interaction is not yet covered.
+  and after weaselwayd restarts was exercised several times.
+- **Wheel:** with the viewer focused, the Windows cursor was put at the window
+  center and one wheel tick down and up was injected with `mouse_event`.
+  `evtest` on the "Weaselway pointer" device logged `REL_WHEEL_HI_RES` +120
+  then -120 and `REL_WHEEL` +1 then -1. Cursor and the DSH foreground window
+  were restored afterward. Touch is not yet covered.
 
 ## Design notes and safety rails
 
