@@ -84,20 +84,27 @@ exercised in a Docker-isolated smoke test on 2026-12-26:
   WSLg published monitor mode and the dxgdrm/shared-memory checks pass.
   We have not run those wrappers end to end: that needs a prepared desktop in
   a user distro (systemd/logind, weaselwayd unit, patched Mesa/compositor),
-  which this host deliberately does not have. The plan's GNOME acceptance
-  test has not run.
-- The verified GPU path is Weston in a container. GNOME/mutter and KDE/KWin
-  with their weaselway patches have not been installed or tested.
+  which this host deliberately does not have. The container-lab desktop tests
+  do not replace that end-to-end test.
+- The Docker desktop lab has now built and tested the matching weaselway
+  compositor patches for aquamarine/Hyprland, mutter and KWin (see
+  [test/RESULTS.md](test/RESULTS.md)); GNOME, KDE, Sway and Hyprland all ran
+  with GPU d3d12 and VAIL. That is still a container lab, not a prepared
+  WSL user distro.
 - Input is partly verified: weaselwayd created the uinput pointer, keyboard,
   touchpad and relative pointer devices; weston-terminal received injected
   key events through libinput/Weston; and in an interactive viewer test,
   typing `ls` + Enter reached weston-terminal through RDP → weaselwayd →
   uinput. That keyboard step was manual, not automated. Pointer/scroll,
   clipboard, audio, hotplug/resize through the viewer,
-  suspend/reconnect, and the full WSLg system-distro image build are not yet
-  verified.
-- We have not installed the modified WSLGd into the running WSLg system
-  distro. The host's stock WSLg is still what serves existing GUI apps.
+  suspend/reconnect, and a full upstream system-distro rebuild from source are
+  not yet verified.
+- **Updated 2026-12-26:** the modified WSLGd has been built inside a writable
+  copy of the installed Azure Linux system-distro rootfs and put into a
+  private `system-monitor.vhd`. WSL has booted with that VHD as its
+  `systemDistro`; `/mnt/wslg/display-mode` is `monitor`. See "Private
+  monitor-mode system distro" below. The full upstream system image was not
+  built from source.
 
 ## Trying the verified smoke test
 
@@ -217,3 +224,41 @@ that installation.
 WSLg itself remains MIT. `vendor/weaselwayd` is MIT, `vendor/dxgdrm` is
 GPL-2.0, and the Windows viewer is Apache-2.0. See `vendor/UPSTREAM.md` and
 the license files in each directory.
+
+## Private monitor-mode system distro (2026-12-26)
+
+The installed WSLg system image (`C:\Program Files\WSL\system.vhd`) was copied
+to the workspace, a writable ext4 loop copy was made, and the patched WSLGd
+was rebuilt from `WSLGd/` inside that Azure Linux rootfs (clang/meson via
+tdnf; WinPR 2.4 headers and libs from the image). The image had zero free
+blocks, so in the private copy only the unneeded `/usr/share/doc` and locale
+files were removed to fit the stripped 142,776-byte `/usr/bin/WSLGd`. The
+original image is kept at `artifacts/wslg-system/system-orig.vhd`.
+
+Two config files select it:
+
+```ini
+# %USERPROFILE%\.wslconfig
+[wsl2]
+swap=4GB
+systemDistro=D:/Projects/VRL-VirtualRealityLinux/artifacts/wslg-system/system-monitor.vhd
+
+# %USERPROFILE%\.wslgconfig
+[system-distro-env]
+WSLG_DISPLAY_MODE=monitor
+```
+
+(In WSL 3.0.5.0 the forward-slash `systemDistro` path was required; a
+backslash path or a double-backslash path failed.) After `wsl --shutdown` and
+restart, `/mnt/wslg/display-mode` reads `monitor`. After reloading dxgdrm,
+installing `/etc/udev/rules.d/99-dxgdrm.rules` from the module archive and
+mounting `-t virtiofs -o dax wslg /run/wsl/virtiofs-mounts/vrl-wslg`, the
+in-user-distro command `wslg-monitor status` reported all prerequisites ok.
+`wslg-monitor start` then reached the expected boundary: it says
+`ww-start-session`/`ww-start-viewer` are not on PATH because this host's user
+distro has no weaselway desktop setup. Running the real start/view/stop flow
+in a disposable prepared user distro is the next integration step.
+
+To return to stock RAIL WSLg, restore the saved `wslconfig.before` (and remove
+`WSLG_DISPLAY_MODE` from `.wslgconfig`), then `wsl --shutdown`. The copies
+of both pre-change config files are in `artifacts/wslg-system/`.
