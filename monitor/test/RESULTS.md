@@ -165,3 +165,30 @@ textures, and the GPU-to-GPU present path in this container. It is still
 limited to this machine/kernel and uses dxgdrm's version-specific kernel
 hooks. The CPU smoke script deliberately keeps `-sdl-vail` so its fallback
 path can be tested separately.
+
+## Multi-desktop container lab: frame-pacing anomaly (2026-12-26)
+
+Four privileged Ubuntu 26.04 containers were prepared with GNOME 50, KDE Plasma
+6.6, Sway 1.11 and Hyprland 0.53. All used the dxgdrm virtual display, GPU
+d3d12 rendering, the vsock presenter and VAIL; screenshots are in the VRL
+workspace's `artifacts/desktops` directory.
+
+With weaselwayd v1.14.1's default vblank phase feedback (`apply_present_timing`)
+the Hyprland session fell from an initial 160 frames/5 s to 10 and then
+5 frames/5 s. Its verbose log showed the first shift:
+
+```text
+frames ready 666 us before the client's vblank (62 frames), shifting ours by -1000 us, period 0 ns
+```
+
+Waiting longer did not recover. Setting `WEASELWAY_DISABLE_PACING=1` makes
+`apply_present_timing()` return immediately (a local test workaround, branched
+in the vendored source). With it, Sway, KDE Plasma and GNOME each showed
+`600 frame(s) for 600 commit(s) in 5 s` under an animated client on a 120 Hz
+window, and Hyprland about 80 fps on a 75 Hz window. The exact part of the
+feedback loop that causes the stall (the signed shift, the period update, or
+their interaction) has not been isolated. The workaround is not an upstream fix.
+
+The viewer helper's default log level was also changed from `debug` to `warn`
+(`-LogLevel debug` still enables it); per-frame FreeRDP logging dominates the
+viewer log and is not useful during performance measurements.

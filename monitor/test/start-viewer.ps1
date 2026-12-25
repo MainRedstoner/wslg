@@ -5,7 +5,8 @@ param(
     [int]$Port = 33890,
     [int]$Width = 1280,
     [ValidateSet('tcp', 'vsock')][string]$Transport = 'tcp',
-    [switch]$EnableVail
+    [switch]$EnableVail,
+    [ValidateSet('warn', 'debug')][string]$LogLevel = 'warn'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,7 +27,7 @@ $viewerArgs = @(
     $endpoint,
     "/wslgsharedmemorypath:WSL\$VmId\wslg",
     '/sec:rdp', '/dynamic-resolution', "/w:$Width",
-    '/log-level:debug'
+    "/log-level:$LogLevel"
 )
 if (-not $EnableVail) {
     $viewerArgs += '-sdl-vail'

@@ -714,6 +714,12 @@ apply_layout_request(struct weaselwayd *p)
 static void
 apply_present_timing(struct output *out)
 {
+    /* Test-container workaround: on this host the phase-feedback loop drops the
+     * desktop from ~120 fps to single digits after its first shift. Set this
+     * variable in test launchers to use the viewer-reported mode rate only. */
+    if (g_getenv("WEASELWAY_DISABLE_PACING"))
+        return;
+
     struct drm_dxgdrm_shift_vblank shift = { .output = (uint32_t)out->index };
     uint32_t frames, period_ns;
     int32_t slack_us;
