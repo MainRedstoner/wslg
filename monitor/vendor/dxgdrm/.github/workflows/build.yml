@@ -1,0 +1,123 @@
+# Builds the flake's dxgdrm package of every WSL kernel that wsl-kernel, at the
+# revision flake.lock pins, has a tree for: the x86_64 ones on x86_64 runners,
+# the arm64 ones on arm runners. The trees come from weaselway.cachix.org, so
+# adding a kernel to wsl-kernel and updating the lock adds a build. A v* tag
+# also publishes one tarball per kernel and arch as a release.
+name: build
+
+# Pushes to main, and pull requests -- not every push too, which ran a PR's
+# commits twice. Other branches can be built with workflow_dispatch.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    runs-on: ubuntu-26.04
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31.11.1
+
+      # Packages dxgdrm-<release> for x86_64 and dxgdrm-arm64-<release> for
+      # arm64. Their tarballs are dxgdrm-amd64-<release> and
+      # dxgdrm-arm64-<release>.
+      - id: list
+        run: |
+          matrix="$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -c '[
+            .[] | select(test("^dxgdrm-(arm64-)?[0-9]"))
+            | (if startswith("dxgdrm-arm64-")
+               then {arch: "arm64", runner: "ubuntu-26.04-arm"}
+               else {arch: "amd64", runner: "ubuntu-26.04"} end)
+              + {package: ., release: sub("^dxgdrm-(arm64-)?"; "")}
+            | .asset = "dxgdrm-\(.arch)-\(.release)"
+          ]')"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: packages
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.packages.outputs.matrix) }}
+    name: build (${{ matrix.package }})
+    env:
+      PACKAGE: ${{ matrix.package }}
+      RELEASE: ${{ matrix.release }}
+      ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v31.11.1
+
+      # Without a token (pull requests from forks) the cache is only read from.
+      - uses: cachix/cachix-action@v17
+        with:
+          name: weaselway
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          # Skip debuginfo and downloads (source tarballs) to
+          # keep the 5 GB cache for built paths.
+          pushFilter: '(-debug|-source|\.tar\.(xz|gz|zst)|\.zip)$'
+
+      - name: Build ${{ matrix.package }}
+        run: nix build --print-build-logs ".#\"${PACKAGE}\""
+
+      # vermagic has to be the release in the package name, with no "+" from
+      # setlocalversion.
+      - name: Verify vermagic
+        run: |
+          ko="result/lib/modules/${RELEASE}/extra/dxgdrm.ko"
+          modinfo "${ko}"
+          vermagic="$(modinfo -F vermagic "${ko}" | cut -d' ' -f1)"
+          if [ "${vermagic}" != "${RELEASE}" ]; then
+            echo "vermagic is '${vermagic}', expected '${RELEASE}'" >&2
+            exit 1
+          fi
+
+      # The package is the tarball's layout: lib/modules/<release>/extra with
+      # the modules and a modules.dep, and lib/udev/rules.d.
+      - name: Pack ${{ matrix.asset }}.tar.gz
+        run: tar -C result --owner=0 --group=0 --mode=u+w -czf "${ASSET}.tar.gz" lib
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}.tar.gz
+          if-no-files-found: error
+
+  # dxgdrm-amd64-<release>.tar.gz and dxgdrm-arm64-<release>.tar.gz, for
+  # installs without Nix.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # A rerun replaces the assets of the existing release.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "${TAG}" > /dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.tar.gz --clobber
+          else
+            gh release create "${TAG}" --verify-tag --generate-notes dist/*.tar.gz
+          fi

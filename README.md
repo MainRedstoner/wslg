@@ -7,6 +7,12 @@ WSLg strives to make Linux GUI applications feel native and natural to use on Wi
 
 ![WSLg Integrated Desktop](/docs/WSLg_IntegratedDesktop.png)
 
+> **VRL fork note:** this fork contains an experimental, opt-in KMS *monitor
+> mode* for giving WSL a complete virtual display instead of only remoting
+> individual applications. It is disabled by default and the stock RAIL path
+> is unchanged. See [monitor/README.md](monitor/README.md) for the design,
+> current verification status and the Docker-only smoke test.
+
 # Installing WSLg
 
 ## Pre-requisites

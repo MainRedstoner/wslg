@@ -1,0 +1,49 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1793633738,
+        "narHash": "sha256-tItrb9M8eYA6WhFgmT9tpGKueri3+wRuVA952o/2xSU=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "7dcdd87373d72e7a2173e4db02e20d3d7f495cfd",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": [
+          "wsl-kernel",
+          "nixpkgs"
+        ],
+        "wsl-kernel": "wsl-kernel"
+      }
+    },
+    "wsl-kernel": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1796962398,
+        "narHash": "sha256-eJ45vVjKpmLDPBKV0CMeNDhdHdLjWfG+PmRp0kXC7E4=",
+        "owner": "weaselway",
+        "repo": "wsl-kernel",
+        "rev": "aec0f9976014ed9e2d26de2df12682e3a9407dda",
+        "type": "github"
+      },
+      "original": {
+        "owner": "weaselway",
+        "repo": "wsl-kernel",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

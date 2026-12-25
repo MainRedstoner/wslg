@@ -1,0 +1,16 @@
+# dxgdrm's render node needs the same permissions any render node gets. The
+# stock rule in 50-udev-default.rules already does this, but stating it here
+# means the node is usable the moment the module loads rather than at the next
+# udev trigger.
+#
+# MODE only, no GROUP: which group owns render nodes is distro-dependent
+# (render, video, or absent entirely inside a WSL rootfs), and an unknown group
+# makes udev drop the whole rule. 0666 makes the owning group irrelevant.
+SUBSYSTEM=="drm", KERNEL=="renderD*", DRIVERS=="dxgdrm", MODE="0666"
+
+# The primary node is the virtual display. Mesa opens it while enumerating
+# devices and without access logs
+#   MESA: error: Opening /dev/dri/card0 failed: Permission denied
+# on every client start. There is no hardware behind it, and which compositor
+# drives it is logind's and DRM master's business, not the mode's.
+SUBSYSTEM=="drm", KERNEL=="card*", DRIVERS=="dxgdrm", MODE="0666"

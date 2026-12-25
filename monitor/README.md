@@ -1,0 +1,190 @@
+# WSLg KMS monitor mode (experimental)
+
+This is the VRL fork's opt-in replacement for WSLg's application-window
+presentation. It gives the Linux side a real DRM/KMS virtual monitor instead
+of a tty or a Windows-composited surface:
+
+Paths in this file are relative to the `wslg` fork root (the `wslg/` directory
+inside the VRL workspace).
+
+```text
+GNOME / Weston (KMS)
+        │ CRTC, connector, planes, damage, page flips
+        ▼
+dxgdrm virtual DRM device
+        │ GET_FRAME / ACK_FRAME / SET_MODE
+        ▼
+weaselwayd presenter ── RDP (gfxredir frames + input) ──► sdl-freerdp.exe
+                                                           (one Windows window)
+```
+
+The compositor owns a normal KMS card. The Windows viewer sees one complete,
+already-composited Linux display. This is still a Windows window (DWM draws
+the viewer); it does not take over a physical monitor or GPU. See the design
+notes at the bottom of this file for the boundary.
+
+## What is implemented now
+
+This is a work in progress. The following parts are implemented and were
+exercised in a Docker-isolated smoke test on 2026-12-26:
+
+- **WSLGd monitor branch** in [`WSLGd/main.cpp`](../WSLGd/main.cpp):
+  `WSLG_DISPLAY_MODE=monitor` skips Weston, the WSLg RDP client, D-Bus and
+  PulseAudio, writes `/mnt/wslg/display-mode`, and keeps the system distro
+  alive without launching a second display path. Unset, `rail` and unknown
+  values keep the stock behavior. The modified daemon compiled in the
+  Ubuntu 26.04 container.
+- **dxgdrm v1.7.0**, vendored in `vendor/dxgdrm` (GPL-2.0), loaded against the
+  running `6.18.58.1-microsoft-standard-WSL2` kernel. It exposes
+  `/dev/dri/card1` and `/dev/dri/renderD129` through the stable by-path names
+  `platform-dxgdrm-card` and `platform-dxgdrm-render`. `modetest` reports
+  `Virtual-1` connected with 1920x1080@60. Note that `card0` is WSL's `vgem`.
+- **Presenter** from weaselway v1.14.1, vendored unmodified (except its build
+  default for the header path) in `vendor/weaselwayd` (MIT). In the smoke test
+  it attached to dxgdrm, served the gfxredir channel, resized for the viewer,
+  and reported frames/damage commits.
+- **Viewer** `sdl-freerdp.exe` v1.9.0 (weaselway/freerdp, Apache-2.0). It
+  connected to the presenter, negotiated gfxredir, and displayed the full
+  Weston desktop plus a `weston-flower` client in one window.
+- **`test/docker-smoke.sh`**, a reproducible CPU-only smoke test. Weston's
+  DRM backend runs on dxgdrm with its pixman renderer inside the container;
+  weaselwayd uses Ubuntu Mesa's `kms_swrast`/llvmpipe fallback to read the
+  dumb buffers. This avoids installing or modifying a desktop in the host WSL
+  distro. The window in the verified run is captured in
+  [vrl-display-weston-flower.png](test/screenshots/vrl-display-weston-flower.png).
+- **GPU d3d12 path**: a container-only build of the weaselway Mesa branch
+  `mesa-26.2.8-wsl` was installed over Ubuntu's Mesa in a test container.
+  Weston 14 then reported `Using GL renderer` with
+  `GL renderer: D3D12 (NVIDIA GeForce RTX 3080)`, and weaselwayd reported
+  `GPU priority is high`, `EGL 1.5, renderer: D3D12 (NVIDIA GeForce RTX 3080)`
+  and `a readback is waited for on its fence`. Frame stats said `compute`
+  rather than `dumb`. It still sends frames through the gfxredir shared-memory
+  fallback (viewer option `-sdl-vail`), not VAIL shared textures. Screenshot:
+  [vrl-display-gpu-weston.png](test/screenshots/vrl-display-gpu-weston.png).
+  Build details and caveats are in [test/GPU-PATH.md](test/GPU-PATH.md).
+
+### Not implemented or not verified yet
+
+- [`wslg-monitor`](wslg-monitor) has `status`, `start`, `view` and `stop`.
+  The latter three are thin wrappers around weaselway's prepared-user-distro
+  helpers (`ww-start-session`, `ww-start-viewer`); they refuse to run unless
+  WSLg published monitor mode and the dxgdrm/shared-memory checks pass.
+  We have not run those wrappers end to end: that needs a prepared desktop in
+  a user distro (systemd/logind, weaselwayd unit, patched Mesa/compositor),
+  which this host deliberately does not have. The plan's GNOME acceptance
+  test has not run.
+- The verified GPU path is Weston in a container. GNOME/mutter and KDE/KWin
+  with their weaselway patches have not been installed or tested. The VAIL
+  shared-GPU-texture path is deliberately not used and not verified.
+- Input is only partly verified: weaselwayd created the uinput pointer,
+  keyboard, touchpad and relative pointer devices, and weston-terminal received
+  injected key events through libinput/Weston. The automated viewer → RDP →
+  weaselwayd → uinput direction, pointer/scroll, clipboard, audio, vsock,
+  hotplug/resize through the viewer, suspend/reconnect, and the full WSLg
+  system-distro image build are not yet verified.
+- We have not installed the modified WSLGd into the running WSLg system
+  distro. The host's stock WSLg is still what serves existing GUI apps.
+
+## Trying the verified smoke test
+
+Prerequisites in the WSL distro:
+
+1. WSLg is enabled and the `wslg` shared-memory share exists. A private mount
+   used by the test is:
+
+   ```sh
+   sudo mkdir -p /run/wsl/virtiofs-mounts/vrl-wslg
+   sudo mount -t virtiofs -o dax wslg /run/wsl/virtiofs-mounts/vrl-wslg
+   sudo chmod 0777 /run/wsl/virtiofs-mounts/vrl-wslg
+   ```
+
+2. dxgdrm is loaded for the exact kernel release. Download the asset matching
+   `uname -r` from https://github.com/weaselway/dxgdrm/releases/tag/v1.7.0
+   (for the verified setup:
+   `dxgdrm-amd64-6.18.58.1-microsoft-standard-WSL2.tar.gz`). Never force a
+   module built for another release:
+
+   ```sh
+   sudo mkdir -p /opt/vrl-dxgdrm
+   sudo tar -C /opt/vrl-dxgdrm -xzf /path/to/dxgdrm-amd64-$(uname -r).tar.gz
+   sudo modprobe -d /opt/vrl-dxgdrm dxgdrm
+   ```
+
+3. Download and extract `freerdp-amd64-v1.9.0.zip` from
+   https://github.com/weaselway/freerdp/releases/tag/v1.9.0 (SHA-256 in
+   `vendor/UPSTREAM.md`) and point `VRL_VIEWER` at its `sdl-freerdp.exe`.
+
+4. Docker is reachable from the WSL user (the daemon is at
+   `/var/run/docker.sock`).
+
+Build/run the test from the WSL distro:
+
+```sh
+VRL_VIEWER=/path/to/viewer/sdl-freerdp.exe \
+VRL_SMOKE_DIR=/tmp/vrl-monitor-smoke \
+bash monitor/test/docker-smoke.sh
+```
+
+The script uses the `vrl-monitor-test:weston` image; if it does not exist, it
+builds it from `test/Dockerfile` (Ubuntu 26.04 only). Set
+`VRL_SMOKE_KEEP=1` to leave the container and viewer running after the
+assertions, which is useful for taking a screenshot. The smoke test uses a
+privileged container because the KMS ioctls and `/dev/dxg` belong to the WSL
+kernel; this is a test harness, not a shipping design.
+
+`wslg-monitor status` checks the same prerequisites from the user distro and
+expects WSLg to have published `/mnt/wslg/display-mode=monitor`.
+
+## How monitor mode is selected
+
+The only WSLg-facing switch is an environment key in `%USERPROFILE%\.wslgconfig`,
+read by WSLGd's existing `[system-distro-env]` mechanism:
+
+```ini
+[system-distro-env]
+WSLG_DISPLAY_MODE=monitor
+```
+
+Then run `wsl --shutdown` and start the distro again. WSLg must stay enabled
+(`guiApplications=true`): its virtiofs `wslg` share is where the CPU fallback
+puts gfxredir frames, and it is what makes the shared-memory device exist.
+`WSLG_DISPLAY_MODE` is read only when WSLGd starts. Remove it and shut WSL
+down to return to stock RAIL mode. `rail` is the default; an unknown value is
+logged and treated as `rail`.
+
+Once that is booted and the user distro has weaselway's session helpers:
+
+```sh
+wslg-monitor status
+wslg-monitor start --session gnome   # or omit --session for weaselway's default
+wslg-monitor view
+wslg-monitor stop
+```
+
+`start` needs sudo for the transient systemd/PAM session just like
+`ww-start-session`; `stop` ends the guest session, while the viewer window
+can be closed separately. `view` accepts viewer arguments after `--`.
+
+## Design notes and safety rails
+
+- **Do not use `/dev/tty1` as the display.** WSL has VT nodes but no visible
+  seat output. A full display needs a KMS device with connector/CRTC/planes;
+  that is dxgdrm. The unrelated `/dev/dri/card0` (`vgem`) is not the display.
+- **Match the kernel.** dxgdrm is an out-of-tree module tied to the exact
+  WSL kernel release and compiler. Load it from the distro's own disk
+  (`modprobe -d <root>`), never through WSL's `/lib/modules` overlay, and
+  never `--force-modversion`. After a WSL kernel update, use a matching
+  build or return to rail mode.
+- **Keep RAIL as the default.** The WSLg RAIL/VAIL path and
+  `WSL2_WESTON_SHELL_DESKTOP` are untouched. Monitor mode wins only when
+  explicitly selected and starts no Weston or WSLg RDP client.
+- **No hidden VAIL dependency in the first path.** The CPU smoke test passes
+  the viewer option that disables GPU texture sharing. dxgdrm's normal KMS
+  and namespace/fence interface is enough for this path. Do not make
+  kernel-kprobe-based host resource sharing a prerequisite for boot.
+
+## Licensing
+
+WSLg itself remains MIT. `vendor/weaselwayd` is MIT, `vendor/dxgdrm` is
+GPL-2.0, and the Windows viewer is Apache-2.0. See `vendor/UPSTREAM.md` and
+the license files in each directory.

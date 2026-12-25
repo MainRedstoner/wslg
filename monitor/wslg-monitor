@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# Diagnostics and user-session entry points for the experimental WSLg KMS
+# monitor mode.
+#
+# The desktop-session mechanics (weaselwayd user unit, PAM/logind compositor
+# session, viewer launcher and patched Mesa/compositor packages) come from
+# weaselway's user-distro setup.  This command checks the WSLg/dxgdrm
+# contracts and drives those helpers only while WSLg is in monitor mode.
+set -uo pipefail
+
+MODE_FILE="${WSLG_MONITOR_MODE_FILE:-/mnt/wslg/display-mode}"
+CARD_LINK=/dev/dri/by-path/platform-dxgdrm-card
+RENDER_LINK=/dev/dri/by-path/platform-dxgdrm-render
+failures=0
+
+ok()   { printf '  [ ok ] %s\n' "$*"; }
+bad()  { printf '  [fail] %s\n' "$*"; failures=$((failures + 1)); }
+note() { printf '  [note] %s\n' "$*"; }
+
+display_mode() {
+    if [[ -r "$MODE_FILE" ]]; then
+        tr -d '[:space:]' < "$MODE_FILE"
+    else
+        echo missing
+    fi
+}
+
+usage() {
+    cat <<'EOF'
+usage: wslg-monitor status
+       wslg-monitor start [--session SESSION]
+       wslg-monitor view [-- VIEWER-ARGS...]
+       wslg-monitor stop
+
+status  Check that this WSL VM is booted in WSLg KMS monitor mode and that
+        dxgdrm, its KMS/render nodes and the WSLg shared-memory share exist.
+
+start   After status passes, start the configured desktop session through
+        weaselway's ww-start-session helper.  SESSION defaults to whatever
+        weaselway was configured for (usually gnome); the helper needs sudo
+        for the transient systemd/PAM session.
+view    Launch or reopen the Windows viewer through ww-start-viewer.
+        Arguments after -- are passed to the viewer.
+stop    Stop the guest compositor session through ww-start-session stop.
+        The viewer window can be closed separately.
+
+start/view/stop require the user distro to be prepared with weaselway's
+weaselwayd, ww-start-session and ww-start-viewer helpers.  The checks and
+commands here do not install a desktop.  See monitor/README.md.
+
+Enable the mode before booting WSL:
+  %USERPROFILE%\.wslgconfig  ->  [system-distro-env]
+                                    WSLG_DISPLAY_MODE=monitor
+then run `wsl --shutdown`.  Leaving WSLG_DISPLAY_MODE unset keeps stock WSLg.
+EOF
+}
+
+status() {
+    echo "WSLg monitor-mode status (kernel $(uname -r))"
+
+    local mode
+    mode="$(display_mode)"
+    if [[ "$mode" == monitor ]]; then
+        ok "display mode: monitor ($MODE_FILE)"
+    elif [[ "$mode" == missing ]]; then
+        bad "no display-mode file: this WSLg boot did not publish monitor mode (old WSLg or still rail)"
+    else
+        bad "display mode is '$mode', expected monitor; stock WSLg RAIL is active"
+    fi
+
+    if [[ -d /mnt/wslg ]]; then
+        ok "WSLg share directory exists"
+    else
+        bad "/mnt/wslg is missing (guiApplications must stay enabled; WSLg provides the share)"
+    fi
+
+    if grep -q '^dxgdrm ' /proc/modules; then
+        ok "dxgdrm is loaded"
+    else
+        bad "dxgdrm is not loaded: install the module for $(uname -r), then modprobe it by path"
+    fi
+
+    if [[ -e "$CARD_LINK" && -e "$RENDER_LINK" ]]; then
+        local card render driver
+        card="$(readlink -f "$CARD_LINK")"
+        render="$(readlink -f "$RENDER_LINK")"
+        driver="$(basename "$(readlink -f "/sys/class/drm/$(basename "$card")/device/driver" 2>/dev/null)" 2>/dev/null)"
+        if [[ "$driver" == dxgdrm ]]; then
+            ok "KMS card: $card (driver dxgdrm)"
+        else
+            bad "$card is driven by '$driver', not dxgdrm"
+        fi
+        [[ -r "$card" && -w "$card" ]] && ok "KMS card is readable by this user" \
+            || bad "cannot read/write $card as $(id -un) (check the udev rule permissions or group)"
+        if [[ -r "$render" && -w "$render" ]]; then
+            ok "render node: $render"
+        else
+            bad "cannot read/write $render as $(id -un)"
+        fi
+    else
+        bad "no dxgdrm by-path nodes under /dev/dri/by-path (do not assume card0: vgem may own it)"
+    fi
+
+    if grep -qF ' - virtiofs wslg ' /proc/self/mountinfo; then
+        ok "WSLg virtiofs share 'wslg' is mounted"
+    else
+        bad "the virtiofs share 'wslg' is not mounted (is guiApplications=false, or did preparation fail?)"
+    fi
+
+    if command -v pgrep >/dev/null 2>&1 && pgrep -x weaselwayd >/dev/null; then
+        ok "weaselwayd presenter is running"
+    else
+        note "weaselwayd presenter is not running (start the session with wslg-monitor start)"
+    fi
+
+    echo
+    if (( failures == 0 )); then
+        echo "monitor-mode prerequisites are present."
+        return 0
+    fi
+    echo "monitor mode is NOT ready ($failures check(s) failed)."
+    echo "To return to stock WSLg: remove WSLG_DISPLAY_MODE from $HOME/.wslgconfig,"
+    echo "run 'wsl --shutdown' from Windows, then start the distro again."
+    return 1
+}
+
+require_weaselway_helpers() {
+    local missing=0 tool
+    for tool in ww-start-session ww-start-viewer; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "error: '$tool' is not on PATH." >&2
+            missing=1
+        fi
+    done
+    if (( missing )); then
+        echo "Prepare the user distro with weaselway's desktop setup (patched Mesa and compositor, weaselwayd, ww-* helpers)," >&2
+        echo "or use the Docker harness in wslg/monitor/test for a non-installed smoke test." >&2
+        return 1
+    fi
+}
+
+cmd_start() {
+    local session=""
+    while (($#)); do
+        case "$1" in
+            --session)
+                [[ $# -ge 2 ]] || { usage >&2; return 2; }
+                session="$2"
+                shift 2
+                ;;
+            *) echo "error: unknown start argument: $1" >&2; usage >&2; return 2 ;;
+        esac
+    done
+
+    # Print the full diagnostic on failure; quiet on success.
+    if ! status >/dev/null; then
+        status
+        return 1
+    fi
+    require_weaselway_helpers || return 1
+
+    echo "Starting the Linux desktop on dxgdrm's virtual display..."
+    if [[ -n "$session" ]]; then
+        ww-start-session "$session"
+    else
+        ww-start-session
+    fi
+}
+
+cmd_view() {
+    if ! status >/dev/null; then
+        status
+        return 1
+    fi
+    require_weaselway_helpers || return 1
+    if [[ "${1:-}" == "--" ]]; then
+        shift
+    fi
+    exec ww-start-viewer "$@"
+}
+
+cmd_stop() {
+    if ! command -v ww-start-session >/dev/null 2>&1; then
+        echo "error: 'ww-start-session' is not on PATH; no session configured by this helper is running." >&2
+        return 1
+    fi
+    ww-start-session stop
+}
+
+case "${1:-status}" in
+    status) status ;;
+    start) shift; cmd_start "$@" ;;
+    view) shift; cmd_view "$@" ;;
+    stop) shift; cmd_stop "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

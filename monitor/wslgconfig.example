@@ -1,0 +1,4 @@
+# Copy to %USERPROFILE%\.wslgconfig, then run `wsl --shutdown`.
+# WSLg must remain enabled so that WSL creates the `wslg` virtiofs share.
+[system-distro-env]
+WSLG_DISPLAY_MODE=monitor
