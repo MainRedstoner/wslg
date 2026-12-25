@@ -179,6 +179,21 @@ wslg-monitor stop
 `ww-start-session`; `stop` ends the guest session, while the viewer window
 can be closed separately. `view` accepts viewer arguments after `--`.
 
+### Preparing the guest desktop environment
+
+`wslg-monitor` deliberately stops at the WSLg boundary: it does not build or
+install a desktop into a distro.  The authenticated session plumbing expected
+by `start` and `view` is upstream weaselway's user-distro setup:
+[distro/README.md](https://github.com/weaselway/weaselway/blob/main/distro/README.md),
+whose `install.py --desktop gnome` builds/installs the patched Mesa and mutter,
+weaselwayd as a user service, the ww-start-session/ww-start-viewer scripts,
+and the logind/PAM session configuration.  That setup was **not** run on this
+host (it would install a desktop in the WSL distro).  A safe next integration
+step is to run it in a disposable distro, configure WSLG_DISPLAY_MODE=monitor
+in that distro's `.wslgconfig`, and only then exercise `wslg-monitor start`.
+The verified Docker harness above is the current way to test without doing
+that installation.
+
 ## Design notes and safety rails
 
 - **Do not use `/dev/tty1` as the display.** WSL has VT nodes but no visible
