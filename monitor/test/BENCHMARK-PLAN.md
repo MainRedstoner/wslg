@@ -58,3 +58,11 @@ The output is a table per configuration and workload:
 This is what can support or refute claims about CPU cost and latency. The
 WebGPU/4K claims in the Weaselway article are the upstream author's
 self-measurements and should not be used as our own results.
+
+## Preliminary idle sample (not a comparison)
+
+While the user was using the foreground (no interaction with the session), a
+read-only 10 s `/proc` sample of the current monitor-mode GNOME desktop gave:
+gnome-shell 0.03 CPU-seconds (0.3% of one core) and weaselwayd 0.06 CPU-seconds
+(0.6% of one core) on a static screen. This is a sanity number only; it was
+not compared with stock WSLg, has no workload, and is not a benchmark result.
