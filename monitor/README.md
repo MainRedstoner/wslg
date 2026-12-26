@@ -373,7 +373,18 @@ The following checks were run inside `VRL-WSLg-GNOME` with the real
   center and one wheel tick down and up was injected with `mouse_event`.
   `evtest` on the "Weaselway pointer" device logged `REL_WHEEL_HI_RES` +120
   then -120 and `REL_WHEEL` +1 then -1. Cursor and the DSH foreground window
-  were restored afterward. Touch is not yet covered.
+  were restored afterward.
+- **Touch/touchpad path:** with the viewer focused, the Windows synthetic
+  touch API `CreateSyntheticPointerDevice`/`InjectSyntheticPointerInput`
+  injected one down→move→up contact. `evtest /dev/input/event2` on
+  "Weaselway touchpad" logged tracking ID 2, ABS_MT_POSITION_X 3002→3021,
+  ABS_MT_POSITION_Y 1940→1961, BTN_TOUCH 1→0, BTN_TOOL_FINGER 1→0. This
+  confirms Windows touch → viewer → FreeRDP MS-RDPEI → weaselwayd → uinput
+  touchpad. (The older `InjectTouchInput` API returned 87 on this Windows
+  build.) A fullscreen Gtk3 observer did not receive a GDK touch event; it
+  saw one button click, consistent with SDL's touch-to-mouse emulation. So
+  the contact path is verified, but touchscreen gestures/tap semantics were
+  not fully validated. Log: `artifacts/user-distro/touch-evtest.log`.
 
 ## Design notes and safety rails
 
