@@ -215,7 +215,8 @@ when moved to the 75 Hz monitor), but its 120 Hz session held 600 frames/5 s.
 isolation were therefore removed. All four containers went back to the clean
 weaselwayd v1.14.1 source/binary; the launchers no longer set the variable.
 The full weaselway git repository (branch main at `da2b138`, including history)
-is at `artifacts/upstream/weaselway-git` in the VRL workspace.
+is at `weaselway/` in the VRL workspace root; it now has the `fork` remote for
+`MainRedstoner/weaselway`.
 
 The viewer helper's default log level was also changed from `debug` to `warn`
 (`-LogLevel debug` still enables it); per-frame FreeRDP logging dominates the
