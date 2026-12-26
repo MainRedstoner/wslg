@@ -1,11 +1,9 @@
-# Comparison benchmark plan (not run yet)
+# Comparison benchmark method
 
-Initial measurements are in `BENCHMARK-RESULTS-2026-12-26.md` (noisy, single
-samples; repeats still needed).
-
-The user was using the foreground desktop during this round, and a stock-WSLg
-run needs `wsl --shutdown` + config changes. Nothing below was run or claimed
-as a result yet. Start it only after the foreground is free.
+The first measurement set is in `BENCHMARK-RESULTS-2026-12-26.md` (noisy,
+single samples; repeats still needed). The procedure below is the method to
+repeat. A stock-WSLg baseline needs `wsl --shutdown` and config changes, so it
+can only be run when the desktop user allows that.
 
 ## Three configurations
 
