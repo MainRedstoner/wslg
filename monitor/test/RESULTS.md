@@ -208,8 +208,9 @@ the active CRTC did switch to `1280x768 75.03` when the viewer moved to the
 frames/5 s, with 38-frame present-timing samples and the slack driven to the
 3 ms target. GNOME and KDE likewise held 600 frames/5 s at 120 Hz (and
 374-375 at 75 Hz); patched Hyprland stayed smooth through a 120→75 Hz move.
-Sway still does not apply a live refresh change (its CRTC stayed at 120 Hz
-when moved to the 75 Hz monitor), but its 120 Hz session held 600 frames/5 s.
+Sway at that point still did not apply a live refresh change (its CRTC stayed
+at 120 Hz when moved to the 75 Hz monitor); this was fixed separately below.
+Its 120 Hz session held 600 frames/5 s.
 
 `WEASELWAY_DISABLE_PACING` and the instrumentation for its shift/period
 isolation were therefore removed. All four containers went back to the clean
@@ -221,3 +222,31 @@ is at `weaselway/` in the VRL workspace root; it now has the `fork` remote for
 The viewer helper's default log level was also changed from `debug` to `warn`
 (`-LogLevel debug` still enables it); per-frame FreeRDP logging dominates the
 viewer log and is not useful during performance measurements.
+
+## Sway live refresh follow-up (2026-12-26)
+
+The gap was in **wlroots 0.19.2**, not in Sway's config or weaselwayd.
+`scan_drm_connectors()` reads a connector's mode list only when it goes from
+disconnected to connected. A connector that stays connected while its modes
+change (dxgdrm when the viewer switches monitors) kept wlroots's old
+`wlr_output.modes`, so Sway kept picking the old mode.
+
+A local wlroots patch (`artifacts/wlroots-sway-live-refresh/`) compares the
+connector mode list with the output's mode list for a still-connected
+connector. If they differ it disconnects and reconnects that
+`wlr_drm_connector` through the existing paths and adds it to `new_outputs`,
+so the backend emits `new_output` and Sway reconfigures the changed output.
+This reuses the reconnect path because wlroots 0.19 has no "mode list
+changed" event; it may briefly flicker.
+
+Verified in `VRL-WSLg-GNOME` with Ubuntu Sway 1.11 + wlroots 0.19.2:
+
+- Stock wlroots: after the viewer was moved to the 120 Hz monitor, weaselwayd
+  reported `the client's monitor 0 runs at 120.001 Hz`, but `modetest -M
+  dxgdrm -p` kept showing `1280x768 75.03`; the CRTC did not switch.
+- Patched wlroots after restarting Sway: `1280x768 120.00` → move to 75 Hz
+  monitor → `1280x768 75.03` → move back → `1280x768 120.00`.
+
+The patched wlroots is a local test build (Ubuntu's 0.19.2 source needed
+`-Dwerror=false` for unrelated libinput/libxcursor warnings); it is not yet
+part of the Weaselway patch set or upstreamed.
