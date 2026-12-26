@@ -349,7 +349,11 @@ The following checks were run inside `VRL-WSLg-GNOME` with the real
   a second simple-protocol client recorded port 4711. The captured 44.1 kHz
   S16LE stereo stream had a 3.000-second active span, peak 9830 and about
   440.7 Hz — the guest PipeWire → weaselwayd audio path carries the tone.
-  Actual audible output from the Windows viewer was not measured.
+  A Windows-side WASAPI loopback recorder on the default speaker then
+  captured the same test: its dominant FFT frequency was 440.0 Hz (top lines
+  440.0/440.2), the 440±5 Hz band peak was 903.7 against 167.0 in the
+  500–600 Hz band, and a no-tone baseline on the same device was all zeros.
+  This confirms the tone reaches the Windows default audio output endpoint.
 - **Clipboard (both directions):** after enabling the clipboard debug category
   on weaselwayd, a 43-byte `wl-copy` text from the GNOME session appeared in
   the Windows clipboard (`... go to the client`). With the viewer window not
