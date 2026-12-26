@@ -471,3 +471,19 @@ of both pre-change config files are in `artifacts/wslg-system/`.
   tar was removed after the successful import; rebuild it from the preserved
   Docker rootfs with `docker export -o vrl-gnome-rootfs.tar vrl-desk-gnome`
   if a re-import is ever needed.
+
+## Validation still outstanding (2026-12-26)
+
+- **HDR:** cannot be exercised on this host. Windows `dxdiag` reports
+  `HDR Support: Not Supported` and `Monitor Capabilities: HDR Not Supported`
+  for both connected monitors. The dxgdrm connector does expose an
+  `HDR_OUTPUT_METADATA` DRM property, but the Windows display capability is
+  missing, so no HDR runtime path was tested. Evidence:
+  `artifacts/user-distro/dxdiag-hdr-evidence.txt`.
+- **niri:** Ubuntu 26.04 has no niri package (`apt-cache show niri` returns
+  `E: No packages found`), and niri is not installed in the disposable
+  distro. No niri run was made; see `distro/README.md` in weaselway for the
+  distributions that provide it.
+- **upstream Dockerfile rebuild:** the custom monitor-mode system VHD was
+  built in this work, but a fresh build from the current upstream
+  `wslg/Dockerfile` + pinned vendor commits has not been reproduced yet.
