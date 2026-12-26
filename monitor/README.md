@@ -447,11 +447,49 @@ To return to stock RAIL WSLg, restore the saved `wslconfig.before` (and remove
 `WSLG_DISPLAY_MODE` from `.wslgconfig`), then `wsl --shutdown`. The copies
 of both pre-change config files are in `artifacts/wslg-system/`.
 
+## Fresh rebuild from upstream `wslg/Dockerfile` (2026-12-26)
+
+The monitor-mode system image was also rebuilt end-to-end from the current
+upstream Dockerfile rather than only patching the downloaded image:
+
+- Context: `git archive HEAD` of the wslg branch at `9fe19fc` (LF checkout),
+  plus the five vendor source trees. The exact vendor commits put into
+  `/etc/versions.txt` were DirectX-Headers `cf123266…`, FreeRDP
+  `f31f15e7…`, Mesa `be4f7fb6…`, PulseAudio `c33051f2…`, weston
+  `7fbf6931…`.
+- Build args: `WSLG_VERSION=1.0.80-Beta23` (upstream
+  `devops/get-nuget-version.sh -Beta`), `WSLG_COMMIT=9fe19fc6…`,
+  `WSLG_ARCH=x86_64` and the five vendor commits.
+- `docker build -f Dockerfile` completed all 88 steps (Mesa, PulseAudio,
+  FreeRDP, rdpapplist, weston 9.0/wslgd, WSLGd with the monitor change,
+  runtime image). Image: `wslg-official-monitor:20261226`, ID
+  `sha256:f66e46f69e61…`, 696,886,535 bytes.
+- Exported with `docker export` and converted with upstream's pinned
+  `tar2ext4@v0.13.0 -vhd` to
+  `artifacts/wslg-official-build/system-official-monitor.vhd`
+  (774,550,016 bytes, SHA-256
+  `05A1F972AF18B9A6369FAA7A5DF9A0ACC36C9FFB6AC7D2EEF17FCD6A8F67C8C1`).
+- `.wslconfig` `systemDistro` now points at that VHD (the previous
+  hand-adapted `system-monitor.vhd` is still there for rollback). After
+  `wsl --shutdown` and booting only `VRL-WSLg-GNOME`:
+  `/mnt/wslg/display-mode=monitor`, `weaselway-prep` active,
+  `wslg-monitor status` passed, `start --session gnome` / `view` brought up
+  GNOME and VAIL at 1280x768.
+
+Archive-only adaptations (not upstream code changes): the GitLab Mesa tag
+archive returned an Anubis bot challenge, so the official
+`mesa-23.1.0.tar.xz` from archive.mesa3d.org was used (SHA-256
+`a9dde3c7…` matches the release note); GitHub archives have no `.git`, so
+PulseAudio's `git-version-gen` needed a `.tarball-version` file (`17.0`,
+matching NEWS). Build helpers are under `artifacts/wslg-official-build/`.
+
 ## Final host state and recovery (2026-12-26)
 
-- WSLg is booted from `system-monitor.vhd` in **monitor mode**. The active
-  configuration is saved as `artifacts/wslg-system/wslconfig.monitor` and
-  `wslgconfig.monitor`; the untouched pre-change copies are `*.before`.
+- WSLg is booted from the fresh **`system-official-monitor.vhd`** in
+  **monitor mode**; the earlier hand-adapted `system-monitor.vhd` remains a
+  rollback. The active configuration is saved as
+  `artifacts/wslg-system/wslconfig.monitor` and `wslgconfig.monitor`; the
+  untouched pre-change copies are `*.before`.
 - The active user distro is **`VRL-WSLg-GNOME`**, imported from the patched
   GNOME container. It runs `gnome-shell` in the logind/PAM session and the
   `weaselwayd` user service; the Windows viewer is connected over vsock + VAIL.
@@ -484,6 +522,3 @@ of both pre-change config files are in `artifacts/wslg-system/`.
   `E: No packages found`), and niri is not installed in the disposable
   distro. No niri run was made; see `distro/README.md` in weaselway for the
   distributions that provide it.
-- **upstream Dockerfile rebuild:** the custom monitor-mode system VHD was
-  built in this work, but a fresh build from the current upstream
-  `wslg/Dockerfile` + pinned vendor commits has not been reproduced yet.
