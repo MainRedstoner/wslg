@@ -193,10 +193,11 @@ by `start` and `view` is upstream weaselway's user-distro setup:
 [distro/README.md](https://github.com/weaselway/weaselway/blob/main/distro/README.md),
 whose `install.py --desktop gnome` builds/installs the patched Mesa and mutter,
 weaselwayd as a user service, the ww-start-session/ww-start-viewer scripts,
-and the logind/PAM session configuration. `install.py` itself was not run;
-instead a disposable GNOME distro was imported from the already-tested,
-patched container image and the same files were installed from the weaselway
-git clone (see below).
+and the logind/PAM session configuration. The initial verification imported
+a disposable GNOME distro from the already-tested, patched container image
+and installed the same files from the weaselway git clone (see below). The
+full installer was run later in the same disposable distro; see "Full
+distro/install.py run in monitor mode".
 
 ### End-to-end user-distro flow (2026-12-26)
 
@@ -221,6 +222,40 @@ git clone (see below).
 The setup script is `artifacts/user-distro/setup-weaselway-user-distro.sh` in
 the VRL workspace. This is a hand-configured disposable test distro, not the
 upstream installer's full installed-user-distro path yet.
+
+### Full distro/install.py run in monitor mode (2026-12-26)
+
+After the manual path above, we ran the real upstream installer in
+`VRL-WSLg-GNOME`:
+
+```sh
+python3 distro/install.py --desktop gnome --no-flatpak --no-bluetooth --quick-build
+```
+
+The modified fork printed `WSLg monitor mode is active: ...`, rebuilt mutter
+50.1 and Mesa 26.2.4 with the `+weaselway1` versions installed, built and
+installed weaselwayd, installed dxgdrm and the viewer, installed the
+ww-* helpers/environment/units, and reached `Done. Restart WSL...`.
+After `wsl --shutdown` and starting only `VRL-WSLg-GNOME`, the prep unit was
+active, `/mnt/wslg/display-mode` was `monitor`, `wslg-monitor status` passed,
+`wslg-monitor start --session gnome` and `view` connected, and the journal
+showed 1280x768 frames over VAIL.
+
+This run needed local test-harness workarounds, not upstream changes:
+
+- GitHub TCP is blocked from this WSL network. The test used a reachable
+  mirror (`ghproxy.net`) via a test-only `sitecustomize.py` URL rewrite and
+  git `insteadOf`, and an archive of the exact Mesa `a172baf...` commit
+  because the mirror's git fetch stalled; a local wrapper supplied that
+  archive as a temporary commit in `MESA_REVS`. The archive-derived repo
+  needed `git add -f` to include `.gitignore`d `subprojects/packagefiles`.
+- The imported container had a hand-built Mesa overlay in `/usr/local`
+  outside dpkg. It was moved to `/root/vrl-local-mesa-overlay.bak` because
+  dpkg-shlibdeps correctly refused a library with no owning package.
+
+So the installer logic is now exercised in monitor mode with the patched
+packages it itself built, but not yet on a completely pristine Ubuntu image
+with direct GitHub access.
 
 ### Repeatable boot: weaselway-prep.service (2026-12-26)
 
