@@ -44,6 +44,17 @@ constexpr auto c_westonRdpdesktopShell = "desktop-shell";
 constexpr auto c_rdpRailFile = "wslg.rdp";
 constexpr auto c_rdpDesktopFile = "wslg_desktop.rdp";
 
+constexpr auto c_displayModeEnv = "WSLG_DISPLAY_MODE";
+constexpr auto c_displayModeFile = SHARE_PATH "/display-mode";
+constexpr auto c_displayModeRail = "rail";
+constexpr auto c_displayModeMonitor = "monitor";
+
+enum class DisplayMode
+{
+    Rail,
+    Monitor,
+};
+
 void LogPrint(int level, const char *func, int line, const char *fmt, ...) noexcept
 {
     std::array<char, 128> buffer;
@@ -132,6 +143,58 @@ bool GetEnvBool(const char *EnvName, bool DefaultValue)
     }
 
     return DefaultValue;
+}
+
+DisplayMode GetDisplayMode() noexcept
+{
+    const char *value = getenv(c_displayModeEnv);
+    if (!value || !*value || strcmp(value, c_displayModeRail) == 0) {
+        return DisplayMode::Rail;
+    }
+    if (strcmp(value, c_displayModeMonitor) == 0) {
+        return DisplayMode::Monitor;
+    }
+
+    LOG_ERROR("Unknown %s value '%s'; falling back to '%s'.", c_displayModeEnv, value, c_displayModeRail);
+    return DisplayMode::Rail;
+}
+
+bool WriteDisplayModeFile(DisplayMode Mode) noexcept
+{
+    const char *value = Mode == DisplayMode::Monitor ? c_displayModeMonitor : c_displayModeRail;
+    const size_t length = strlen(value);
+
+    int fd = open(c_displayModeFile, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) {
+        LOG_ERROR("Failed to open %s: %s", c_displayModeFile, strerror(errno));
+        return false;
+    }
+
+    ssize_t written;
+    do {
+        written = write(fd, value, length);
+    } while (written < 0 && errno == EINTR);
+    const int writeError = errno;
+    const bool closed = (close(fd) == 0);
+    if (written != static_cast<ssize_t>(length)) {
+        LOG_ERROR("Failed to write %s: %s", c_displayModeFile, strerror(written < 0 ? writeError : EIO));
+        return false;
+    }
+    if (!closed) {
+        LOG_ERROR("Failed to close %s: %s", c_displayModeFile, strerror(errno));
+        return false;
+    }
+    return true;
+}
+
+[[noreturn]] void RunMonitorMode() noexcept
+{
+    LOG_INFO("WSLg display mode is '%s': Weston, the WSLg RDP client and PulseAudio are disabled. "
+             "Start the virtual display from the user distro with 'wslg-monitor start'.",
+             c_displayModeMonitor);
+    for (;;) {
+        pause();
+    }
 }
 
 std::string GetVmId()
@@ -269,6 +332,17 @@ try {
     if (geteuid() != 0) {
         LOG_ERROR("must be run as root.");
         return 1;
+    }
+
+    // Check the display mode before creating the default Weston/RDP stack.
+    // The user distro's wslg-monitor helper reads this file to make sure the
+    // two display paths are never active at the same time.
+    auto displayMode = GetDisplayMode();
+    if (!WriteDisplayModeFile(displayMode)) {
+        LOG_ERROR("Unable to publish the WSLg display mode to %s.", c_displayModeFile);
+    }
+    if (displayMode == DisplayMode::Monitor) {
+        RunMonitorMode();
     }
 
     // Query the VM ID.
