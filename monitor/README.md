@@ -222,6 +222,28 @@ The setup script is `artifacts/user-distro/setup-weaselway-user-distro.sh` in
 the VRL workspace. This is a hand-configured disposable test distro, not the
 upstream installer's full installed-user-distro path yet.
 
+### Repeatable boot: weaselway-prep.service (2026-12-26)
+
+The setup script now also installs upstream `libexec/prep-session.sh` as
+`/opt/weaselway/libexec/prep-session.sh` and enables a
+`weaselway-prep.service` with `DXGDRM_ROOT=/opt/weaselway/dxgdrm` (the dxgdrm
+v1.7.0 tar for the running kernel is unpacked there). The unit runs the
+upstream prep once per boot: load dxgdrm with `modprobe -d` if needed, trigger
+DRM udev, load evdev/uinput/vhci_hcd, take `/tmp/.X11-unix`, mount the `wslg`
+virtiofs share at `/run/wsl/virtiofs-mounts/weaselway-wslg`, and point
+`/mnt/wslg-shared-memory` at it. `kmod` is installed in the distro for
+`modprobe`; the earlier manual `vrl-wslg` mount path is superseded.
+
+Cold-boot test: `wsl --shutdown`, then `wsl -d VRL-WSLg-GNOME -- echo booted`.
+Only `VRL-WSLg-GNOME` was started (`Ubuntu-26.04` remained `Stopped`). After the
+boot, `systemctl is-active weaselway-prep.service` was `active` with
+`ExecMainStatus=0`, `/mnt/wslg/display-mode` was `monitor`, `wslg-monitor
+status` reported all prerequisites present, and `weaselwayd` was already
+running. `wslg-monitor start --session gnome` / `view` connected a viewer
+again (VAIL frames in the journal). No manual modprobe, mount, or setup was
+used. `weaselway-session` and the viewer still need the explicit `start` /
+`view` commands; this unit covers the boot prerequisites only.
+
 ### Different resolutions and refresh rates (2026-12-26)
 
 In the same disposable GNOME distro, `wslg-monitor view -- /sdl-windows:2`
@@ -385,11 +407,12 @@ of both pre-change config files are in `artifacts/wslg-system/`.
   `weaselwayd` user service; the Windows viewer is connected over vsock + VAIL.
 - The main Ubuntu-26.04 distro still has no desktop. The Docker desktop-lab
   containers are stopped and preserved for the manifest launcher.
-- After a WSL shutdown: reload dxgdrm (`modprobe -d /opt/vrl-dxgdrm dxgdrm`),
-  install `/etc/udev/rules.d/99-dxgdrm.rules` if lost, mount
-  `-t virtiofs -o dax wslg /run/wsl/virtiofs-mounts/vrl-wslg`, and rerun
-  `artifacts/user-distro/setup-weaselway-user-distro.sh` in the disposable
-  distro before `wslg-monitor start`.
+- The disposable distro has `weaselway-prep.service` enabled: after a
+  `wsl --shutdown`, starting `VRL-WSLg-GNOME` loads dxgdrm, triggers udev,
+  mounts the wslg share and sets the shared-memory link automatically (cold
+  boot verified with `Ubuntu-26.04` stopped). `wslg-monitor start` / `view`
+  remain explicit; if the unit is missing, rerun
+  `artifacts/user-distro/setup-weaselway-user-distro.sh` once.
 - To return to stock RAIL WSLg: restore `wslconfig.before`, clear
   `WSLG_DISPLAY_MODE` from `.wslgconfig`, then `wsl --shutdown`.
 - To remove the disposable user distro after finishing:
